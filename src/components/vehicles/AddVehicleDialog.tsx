@@ -246,6 +246,14 @@ const PRODUCT_CATEGORIES = [
   "Food Cart",
 ];
 
+const normalizeDealerName = (name: string): string => {
+  const trimmed = name.trim();
+  const lower = trimmed.toLowerCase();
+  if (lower === "sincear marketing") return "Sincere Marketing";
+  if (lower === "euler moters") return "EULER MOTORS";
+  return trimmed;
+};
+
 export interface AddVehicleDialogProps {
   onClose: () => void;
   onAdd: (vehicleData: any) => void;
@@ -319,28 +327,12 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
       if (trimmed) map.set(trimmed.toLowerCase(), trimmed);
     });
     customDealers.forEach((d) => {
-      const trimmed = d.trim();
-      if (trimmed) {
-        if (trimmed.toLowerCase() === "sincear marketing") {
-          map.set("sincere marketing", "Sincere Marketing");
-        } else if (trimmed.toLowerCase() === "euler moters") {
-          map.set("euler motors", "EULER MOTORS");
-        } else {
-          map.set(trimmed.toLowerCase(), trimmed);
-        }
-      }
+      const normalized = normalizeDealerName(d);
+      if (normalized) map.set(normalized.toLowerCase(), normalized);
     });
     vehiclesList.forEach((v) => {
-      const trimmed = (v.dealerName || "").trim();
-      if (trimmed) {
-        if (trimmed.toLowerCase() === "sincear marketing") {
-          map.set("sincere marketing", "Sincere Marketing");
-        } else if (trimmed.toLowerCase() === "euler moters") {
-          map.set("euler motors", "EULER MOTORS");
-        } else {
-          map.set(trimmed.toLowerCase(), trimmed);
-        }
-      }
+      const normalized = normalizeDealerName(v.dealerName || "");
+      if (normalized) map.set(normalized.toLowerCase(), normalized);
     });
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
   }, [customDealers, vehiclesList]);
@@ -381,6 +373,7 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
         console.error(e);
       }
     }
+    dealerTouchedRef.current = true;
     setForm((f) => ({ ...f, dealerName: name, dealerNameOther: "" }));
     setNewDealerInput("");
     setShowAddDealerModal(false);
@@ -390,6 +383,8 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
   const queryClient = useQueryClient();
   const [dispatchChassisList, setDispatchChassisList] = useState<string[]>([""]);
   const [isSubmittingDispatch, setIsSubmittingDispatch] = useState(false);
+  const dealerTouchedRef = useRef(false);
+  const categoryTouchedRef = useRef(false);
 
   const handleChassisChange = (index: number, val: string) => {
     setDispatchChassisList((prev) => {
@@ -407,7 +402,20 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
             ((v as any).chassis_number && String((v as any).chassis_number).trim().toLowerCase() === val.trim().toLowerCase())
         );
         if (matched) {
-          if (!updated.dealerName && matched.dealerName) updated.dealerName = matched.dealerName;
+          if (!dealerTouchedRef.current && matched.dealerName) {
+            updated.dealerName = normalizeDealerName(matched.dealerName);
+            updated.dealerNameOther = "";
+          }
+          if (!categoryTouchedRef.current && matched.productCategory) {
+            const matchedCat = matched.productCategory.trim();
+            if (PRODUCT_CATEGORIES.slice(1).includes(matchedCat)) {
+              updated.productCategory = matchedCat;
+              updated.productCategoryOther = "";
+            } else {
+              updated.productCategory = "Other";
+              updated.productCategoryOther = matchedCat;
+            }
+          }
           if (!updated.oemName && matched.oemName) updated.oemName = matched.oemName;
         }
         return updated;
@@ -497,6 +505,20 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
         return;
       }
 
+      const finalDealerName =
+        form.dealerName === "Other" ? form.dealerNameOther.trim() : form.dealerName.trim();
+      const finalProductCategory =
+        form.productCategory === "Other" ? form.productCategoryOther.trim() : form.productCategory.trim();
+
+      if (form.dealerName === "Other" && !finalDealerName) {
+        toast.error("Please enter Dealer Name.");
+        return;
+      }
+      if (form.productCategory === "Other" && !finalProductCategory) {
+        toast.error("Please enter Product Category.");
+        return;
+      }
+
       setIsSubmittingDispatch(true);
       const isoDispatchTime = form.dispatchDateTime
         ? new Date(form.dispatchDateTime).toISOString()
@@ -523,7 +545,8 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
               dispatch_challan_number: form.dispatchChallanNumber || undefined,
               invoice_number: form.invoiceNumber || undefined,
               lr_number: form.lrNumber || undefined,
-              dealer_name: form.dealerName || duplicate.dealerName || undefined,
+              dealer_name: finalDealerName || duplicate.dealerName || undefined,
+              product_category: finalProductCategory || duplicate.productCategory || undefined,
               dispatch_date_time: isoDispatchTime,
               documents_url: form.documentsUrl || undefined,
               remarks: form.remarks || undefined,
@@ -533,6 +556,7 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
             const trackingId = `FF-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
             const combinedNotes = [
               `Chassis Number: ${chassis}`,
+              finalDealerName ? `Dealer Name: ${finalDealerName}` : "",
               form.truckNumber ? `Truck Number: ${form.truckNumber}` : "",
               form.dispatchChallanNumber ? `Challan: ${form.dispatchChallanNumber}` : "",
               form.notes,
@@ -546,8 +570,8 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
               chassisNumber: chassis,
               vin: chassis,
               oemName: form.oemName || "Default OEM",
-              dealerName: form.dealerName || undefined,
-              productCategory: form.productCategory || "Cargo Box",
+              dealerName: finalDealerName || undefined,
+              productCategory: finalProductCategory || "Cargo Box",
               priority: form.priority,
               currentStage: "dispatch",
               assignedWorkerIds: [],
@@ -701,6 +725,93 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
     "w-full bg-muted/50 border border-input rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/60 transition-all";
   const labelCls = "text-xs font-medium text-muted-foreground mb-1.5 block";
 
+  const renderDealerSelectField = (required: boolean) => (
+    <div>
+      <div className="flex items-center justify-between mb-1.5">
+        <label className="text-xs font-medium text-muted-foreground block">
+          Dealer Name {required ? "*" : ""}
+        </label>
+        <button
+          type="button"
+          onClick={() => setShowAddDealerModal(true)}
+          className="text-xs text-primary font-medium hover:underline flex items-center gap-1 cursor-pointer"
+        >
+          <Plus size={13} />
+          <span>Add New Dealer</span>
+        </button>
+      </div>
+      <div className="relative">
+        <select
+          required={required}
+          value={form.dealerName}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (val === "__ADD_NEW__") {
+              setShowAddDealerModal(true);
+            } else {
+              dealerTouchedRef.current = val !== "";
+              setForm((f) => ({ ...f, dealerName: val }));
+            }
+          }}
+          className={cn(inputCls, "appearance-none pr-7")}
+        >
+          <option value="">Select Dealer</option>
+          {dealerOptions.map((dealer) => (
+            <option key={dealer} value={dealer}>
+              {dealer}
+            </option>
+          ))}
+          <option value="Other">Other</option>
+          <option value="__ADD_NEW__" className="font-semibold text-primary">
+            + Add New Dealer...
+          </option>
+        </select>
+        <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+      </div>
+      {form.dealerName === "Other" && (
+        <input
+          required
+          placeholder="Enter Dealer Name"
+          value={form.dealerNameOther}
+          onChange={(e) => setForm((f) => ({ ...f, dealerNameOther: e.target.value }))}
+          className={cn(inputCls, "mt-2")}
+        />
+      )}
+    </div>
+  );
+
+  const renderProductCategoryField = (required: boolean) => (
+    <div>
+      <label className={labelCls}>Product Category {required ? "*" : ""}</label>
+      <div className="relative">
+        <select
+          required={required}
+          value={form.productCategory}
+          onChange={(e) => {
+            categoryTouchedRef.current = true;
+            setForm((f) => ({ ...f, productCategory: e.target.value }));
+          }}
+          className={cn(inputCls, "appearance-none pr-7")}
+        >
+          {PRODUCT_CATEGORIES.slice(1).map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+          <option value="Other">Other</option>
+        </select>
+        <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+      </div>
+      {form.productCategory === "Other" && (
+        <input
+          required
+          placeholder="Enter Product Category"
+          value={form.productCategoryOther}
+          onChange={(e) => setForm((f) => ({ ...f, productCategoryOther: e.target.value }))}
+          className={cn(inputCls, "mt-2")}
+        />
+      )}
+    </div>
+  );
+
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
@@ -837,54 +948,7 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
                 )}
               </div>
             
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className={labelCls}>Dealer Name *</label>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddDealerModal(true)}
-                    className="text-xs text-primary font-medium hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus size={13} />
-                    <span>Add New Dealer</span>
-                  </button>
-                </div>
-                <div className="relative">
-                  <select
-                    required
-                    value={form.dealerName}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === "__ADD_NEW__") {
-                        setShowAddDealerModal(true);
-                      } else {
-                        setForm((f) => ({ ...f, dealerName: val }));
-                      }
-                    }}
-                    className={cn(inputCls, "appearance-none pr-7")}
-                  >
-                    <option value="">Select Dealer</option>
-                    {dealerOptions.map((dealer) => (
-                      <option key={dealer} value={dealer}>
-                        {dealer}
-                      </option>
-                    ))}
-                    <option value="Other">Other</option>
-                    <option value="__ADD_NEW__" className="font-semibold text-primary">
-                      + Add New Dealer...
-                    </option>
-                  </select>
-                  <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                </div>
-                {form.dealerName === "Other" && (
-                  <input
-                    placeholder="Enter Dealer Name"
-                    value={form.dealerNameOther}
-                    onChange={(e) => setForm((f) => ({ ...f, dealerNameOther: e.target.value }))}
-                    className={cn(inputCls, "mt-2")}
-                  />
-                )}
-              </div>
+              {renderDealerSelectField(true)}
 
                 <div>
                   <label className={labelCls}>Model Name *</label>
@@ -929,31 +993,7 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
                   )}
                 </div>
                 
-                <div>
-                  <label className={labelCls}>Product Category *</label>
-                  <div className="relative">
-                    <select
-                      required
-                      value={form.productCategory}
-                      onChange={(e) => setForm((f) => ({ ...f, productCategory: e.target.value }))}
-                      className={cn(inputCls, "appearance-none pr-7")}
-                    >
-                      {PRODUCT_CATEGORIES.slice(1).map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                      <option value="Other">Other</option>
-                    </select>
-                    <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                  </div>
-                  {form.productCategory === "Other" && (
-                    <input
-                      placeholder="Enter Product Category"
-                      value={form.productCategoryOther}
-                      onChange={(e) => setForm((f) => ({ ...f, productCategoryOther: e.target.value }))}
-                      className={cn(inputCls, "mt-2")}
-                    />
-                  )}
-                </div>
+                {renderProductCategoryField(true)}
 
                 <div>
                   <label className={labelCls}>Priority</label>
@@ -1060,6 +1100,8 @@ export function AddVehicleDialog({ onClose, onAdd, isOemSubmission = false, init
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {renderDealerSelectField(false)}
+                  {renderProductCategoryField(true)}
                   <div>
                     <label className={labelCls}>Truck Number</label>
                     <input

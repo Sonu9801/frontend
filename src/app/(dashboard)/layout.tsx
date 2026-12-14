@@ -19,14 +19,14 @@ export default function DashboardLayout({
   const [loading, setLoading] = useState(true);
   // Track if running as installed PWA or on a small screen
   const [isMobileView, setIsMobileView] = useState(false);
-  
+
   // Hook up WebSocket client
   useWebSocket();
 
   useEffect(() => {
     // Detect PWA standalone mode OR small screen
     const checkMobile = () => {
-      const isStandalone = 
+      const isStandalone =
         window.matchMedia("(display-mode: standalone)").matches ||
         (window.navigator as any).standalone === true;
       const isSmallScreen = window.innerWidth < 768;
@@ -39,7 +39,7 @@ export default function DashboardLayout({
 
   useEffect(() => {
     initialize();
-    
+
     const rawToken = localStorage.getItem("token") || useAuthStore.getState().token;
     const isValidToken = rawToken && rawToken !== "null" && rawToken !== "undefined" && rawToken.trim().length > 5;
 
@@ -115,7 +115,7 @@ export default function DashboardLayout({
           </React.Suspense>
         </div>
       )}
-      
+
       <div className="flex flex-col flex-1 h-full min-w-0 overflow-hidden">
         {/* Desktop TopBar — hidden on mobile/PWA */}
         {!isMobileView && (
@@ -123,7 +123,7 @@ export default function DashboardLayout({
             <TopBar />
           </div>
         )}
-        
+
         {/* Mobile TopBar — always shown on mobile/PWA */}
         {isMobileView && <MobileTopBar />}
 
@@ -133,7 +133,7 @@ export default function DashboardLayout({
         >
           {children}
         </main>
-        
+
         {/* Mobile Bottom Navigation — always shown on mobile/PWA */}
         {isMobileView && <MobileBottomNav />}
       </div>
